@@ -1,0 +1,12 @@
+{
+  "status": "not_found",
+  "email": "marouazighmi281@gmail.com",
+  "deletedUser": null,
+  "remainingRelatedRows": {
+    "orders": 0,
+    "repairs": 0,
+    "reviews": 0,
+    "carts": 0,
+    "wishlistItems": 0
+  }
+}

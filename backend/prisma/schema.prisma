@@ -1,0 +1,316 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum RepairStatus {
+  PENDING
+  CONFIRMED
+  DEVICE_RECEIVED
+  DIAGNOSING
+  WAITING_APPROVAL
+  IN_REPAIR
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum ContactStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum InventoryMovementType {
+  ORDER_CANCELLED
+  RESTOCK
+  ADJUSTMENT
+}
+
+model User {
+  id        String   @id @default(cuid())
+  fullName  String   @map("full_name")
+  email     String   @unique
+  passwordHash String @map("password_hash")
+  phone     String?
+  role      Role     @default(CUSTOMER)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  orders    Order[]
+  inventoryMovements InventoryMovement[] @relation("InventoryMovementActor")
+  wishlist  WishlistItem[]
+  reviews   ServiceReview[]
+  repairs   Repair[]
+  cart      Cart?
+
+  @@map("users")
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  products  Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id              String        @id @default(cuid())
+  categoryId      String        @map("category_id")
+  name            String
+  slug            String        @unique
+  brand           String?
+  model           String?
+  sku             String?       @unique
+  price           Decimal       @db.Decimal(10, 2)
+  originalPrice   Decimal?      @db.Decimal(10, 2) @map("original_price")
+  stock           Int           @default(0)
+  description     String?
+  specifications  String?
+  rating          Float         @default(0)
+  reviewCount     Int           @default(0) @map("review_count")
+  condition       String?
+  warranty        String?
+  shipping        String?
+  returnPolicy    String?       @map("return_policy")
+  isDeal          Boolean       @default(false) @map("is_deal")
+  isFeatured      Boolean       @default(false) @map("is_featured")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  category        Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  images          ProductImage[]
+  orderItems      OrderItem[]
+  wishlistItems   WishlistItem[]
+  cartItems       CartItem[]
+  inventoryMovements InventoryMovement[]
+
+  @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String   @map("product_id")
+  url       String
+  sortOrder Int      @default(0) @map("sort_order")
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_images")
+}
+
+model Order {
+  id                 String      @id @default(cuid())
+  orderNumber        String      @unique @map("order_number")
+  userId             String?     @map("user_id")
+  customerName       String      @map("full_name")
+  phone              String
+  email              String
+  deliveryMethod     String      @map("delivery_method")
+  wilaya             String?
+  commune            String?
+  address            String?
+  storeName          String?     @map("store_name")
+  notes              String?
+  paymentMethod      String      @map("payment_method")
+  status             OrderStatus @default(PENDING)
+  subtotal           Decimal     @db.Decimal(10, 2)
+  shippingCost       Decimal     @db.Decimal(10, 2) @map("shipping_cost")
+  total              Decimal     @db.Decimal(10, 2)
+  inventoryReserved  Boolean     @default(false) @map("inventory_reserved")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+
+  user               User?       @relation(fields: [userId], references: [id])
+  items              OrderItem[]
+  statusHistory      OrderStatusHistory[]
+  inventoryMovements InventoryMovement[]
+
+  @@map("orders")
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String      @map("order_id")
+  status    OrderStatus
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@index([status])
+  @@map("order_status_history")
+}
+
+model InventoryMovement {
+  id            String                @id @default(cuid())
+  productId     String                @map("product_id")
+  orderId       String?               @map("order_id")
+  type          InventoryMovementType
+  reason        String?
+  quantity      Int
+  previousStock Int                   @map("previous_stock")
+  newStock      Int                   @map("new_stock")
+  actorUserId   String?               @map("actor_user_id")
+  createdAt     DateTime              @default(now()) @map("created_at")
+
+  product       Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  order         Order?                @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  actor         User?                 @relation("InventoryMovementActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([orderId, createdAt])
+  @@unique([orderId, productId, type])
+  @@map("inventory_movements")
+}
+
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String   @map("order_id")
+  productId   String   @map("product_id")
+  productName String   @map("product_name")
+  sku         String?
+  quantity    Int
+  unitPrice   Decimal  @db.Decimal(10, 2) @map("unit_price")
+  subtotal    Decimal  @db.Decimal(10, 2)
+
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model Repair {
+  id             String        @id @default(cuid())
+  repairNumber   String        @unique @map("repair_number")
+  userId         String?       @map("user_id")
+  service        String
+  deviceType     String        @map("device_type")
+  deviceBrand    String        @map("device_brand")
+  deviceModel    String        @map("device_model")
+  problem        String
+  description    String?
+  condition      String?
+  preferredDate  String?       @map("preferred_date")
+  preferredTime  String?       @map("preferred_time")
+  pickupMethod   String?       @map("pickup_method")
+  contactMethod  String?       @map("contact_method")
+  contactPhone   String?       @map("contact_phone")
+  status         RepairStatus  @default(PENDING)
+  estimatedPrice Decimal?      @db.Decimal(10, 2) @map("estimated_price")
+  finalPrice     Decimal?      @db.Decimal(10, 2) @map("final_price")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  user           User?         @relation(fields: [userId], references: [id])
+  statusHistory  RepairStatusHistory[]
+  reviews        ServiceReview[]
+
+  @@map("repairs")
+}
+
+model RepairStatusHistory {
+  id         String       @id @default(cuid())
+  repairId   String       @map("repair_id")
+  oldStatus  RepairStatus? @map("old_status")
+  newStatus  RepairStatus @map("new_status")
+  changedBy  String       @map("changed_by")
+  note       String?
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  repair     Repair       @relation(fields: [repairId], references: [id], onDelete: Cascade)
+
+  @@map("repair_status_history")
+}
+
+model ServiceReview {
+  id        String   @id @default(cuid())
+  repairId  String   @map("repair_id")
+  userId    String   @map("user_id")
+  service   String
+  rating    Int
+  comment   String?
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  repair    Repair   @relation(fields: [repairId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, repairId])
+  @@map("service_reviews")
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  productId String   @map("product_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("wishlist_items")
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique @map("user_id")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String   @map("cart_id")
+  productId String   @map("product_id")
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, productId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+model ContactMessage {
+  id        String        @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  message   String
+  status    ContactStatus @default(NEW)
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@map("contact_messages")
+}
